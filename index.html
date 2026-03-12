@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Snap & Log — Receipt Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #080810;
+    --surface: #0e0e1a;
+    --border: #1e1e30;
+    --gold: #e2b96f;
+    --text: #e2e2ee;
+    --muted: #3a3a55;
+    --green: #16a34a;
+    --warn: #d97706;
+    --blue: #7eb8f7;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1.2rem 4rem;
+  }
+  .container { width: 100%; max-width: 560px; }
+
+  /* Setup screen */
+  .setup-screen {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    text-align: center;
+  }
+  .setup-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.4rem;
+    padding: 2.5rem 2rem;
+    width: 100%;
+    max-width: 440px;
+  }
+  .setup-icon { font-size: 3rem; margin-bottom: 1rem; }
+  .setup-card h1 { font-family: 'Syne', sans-serif; font-size: 1.6rem; font-weight: 800; margin-bottom: 0.4rem; }
+  .setup-card .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 2rem; line-height: 1.5; }
+
+  .step-box {
+    background: #0a0a12;
+    border: 1px solid #1a1a28;
+    border-radius: 0.8rem;
+    padding: 1.2rem;
+    text-align: left;
+    margin-bottom: 1.2rem;
+    font-size: 0.8rem;
+    color: #666;
+    line-height: 1.9;
+  }
+  .step-box strong { color: var(--gold); }
+  .step-box a { color: var(--blue); text-decoration: none; }
+  .step-box .mono { font-family: 'DM Mono', monospace; background: #13131e; padding: 0.15rem 0.4rem; border-radius: 0.3rem; color: #aaa; font-size: 0.75rem; }
+
+  .input-group { margin-bottom: 1rem; text-align: left; }
+  .input-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.12em; margin-bottom: 0.3rem; display: block; }
+  .text-input {
+    width: 100%; background: #1a1a28; border: 1px solid #2a2a40;
+    border-radius: 0.6rem; padding: 0.7rem 1rem; color: var(--text);
+    font-size: 0.88rem; font-family: 'DM Mono', monospace; outline: none;
+    transition: border-color 0.2s;
+  }
+  .text-input:focus { border-color: var(--gold); }
+
+  .btn-primary {
+    width: 100%; padding: 0.85rem; background: var(--gold); border: none;
+    border-radius: 0.7rem; color: #0a0a10; font-weight: 700; font-size: 0.95rem;
+    font-family: 'Syne', sans-serif; cursor: pointer; transition: all 0.2s;
+    margin-top: 0.5rem;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(226,185,111,0.25); }
+  .btn-primary:disabled { background: #2a2010; color: var(--gold); cursor: not-allowed; transform: none; box-shadow: none; }
+
+  /* Main app */
+  .header { margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: flex-start; }
+  .eyebrow { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--gold); letter-spacing: 0.2em; margin-bottom: 0.5rem; }
+  .header h1 { font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; }
+  .header .sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+  .header .sub a { color: var(--blue); text-decoration: none; }
+
+  .user-pill {
+    display: flex; align-items: center; gap: 0.5rem;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 2rem; padding: 0.35rem 0.8rem 0.35rem 0.35rem;
+    font-size: 0.75rem; color: var(--muted); cursor: pointer;
+    transition: border-color 0.2s;
+  }
+  .user-pill:hover { border-color: var(--muted); }
+  .user-pill img { width: 1.6rem; height: 1.6rem; border-radius: 50%; }
+  .user-pill span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: 1.2rem;
+    padding: 3.5rem 2rem; text-align: center; cursor: pointer;
+    background: var(--surface); transition: all 0.25s;
+  }
+  .drop-zone:hover, .drop-zone.dragging { border-color: var(--gold); background: #0d0d1c; }
+  .drop-zone .dz-icon { font-size: 2.8rem; margin-bottom: 1rem; }
+  .drop-zone h3 { font-family: 'Syne', sans-serif; font-size: 1.05rem; margin-bottom: 0.4rem; }
+  .drop-zone p { color: var(--muted); font-size: 0.8rem; }
+
+  .preview-card { background: var(--surface); border: 1px solid var(--border); border-radius: 1.2rem; overflow: hidden; }
+  .preview-img-wrap { position: relative; }
+  .preview-img-wrap img { width: 100%; max-height: 280px; object-fit: contain; background: var(--bg); display: block; }
+  .remove-btn {
+    position: absolute; top: 0.7rem; right: 0.7rem;
+    background: rgba(0,0,0,0.75); border: 1px solid #333; border-radius: 50%;
+    width: 2rem; height: 2rem; color: #aaa; cursor: pointer; font-size: 1.1rem;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .preview-footer { padding: 1rem 1.2rem; }
+
+  .btn-gold {
+    background: var(--gold); color: #0a0a10; padding: 0.8rem; width: 100%;
+    border: none; border-radius: 0.7rem; font-weight: 700; font-size: 0.95rem;
+    font-family: 'Syne', sans-serif; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+  }
+  .btn-gold:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(226,185,111,0.25); }
+  .btn-gold:disabled { background: #2a2010; color: var(--gold); cursor: not-allowed; }
+
+  .fields-card { background: var(--surface); border: 1px solid var(--border); border-radius: 1.2rem; padding: 1.5rem; }
+  .fields-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--gold); letter-spacing: 0.15em; margin-bottom: 1.2rem; }
+  .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem 1.2rem; margin-bottom: 1.3rem; }
+  .field-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 0.25rem; }
+  .field-input {
+    width: 100%; background: #13131e; border: 1px solid var(--border);
+    border-radius: 0.45rem; padding: 0.5rem 0.7rem; color: var(--text);
+    font-size: 0.88rem; font-family: 'DM Mono', monospace; outline: none; transition: border-color 0.2s;
+  }
+  .field-input:focus { border-color: var(--gold); }
+  .field-input.missing { background: #12100a; border-color: #3d2800; color: var(--warn); }
+  .fields-actions { display: flex; gap: 0.8rem; }
+
+  .btn-green {
+    background: var(--green); color: #fff; padding: 0.8rem; flex: 1;
+    border: none; border-radius: 0.7rem; font-weight: 700; font-size: 0.92rem;
+    font-family: 'Syne', sans-serif; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+  }
+  .btn-green:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(74,222,128,0.2); }
+  .btn-green:disabled { background: #0a1f14; cursor: not-allowed; }
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border); border-radius: 0.7rem;
+    padding: 0.8rem 1.2rem; color: var(--muted); cursor: pointer; font-size: 0.85rem; transition: border-color 0.2s;
+  }
+  .btn-ghost:hover { border-color: var(--muted); }
+
+  .alert { padding: 0.85rem 1rem; border-radius: 0.7rem; font-family: 'DM Mono', monospace; font-size: 0.83rem; margin-top: 0.8rem; }
+  .alert-warn { background: #15100a; border: 1px solid #3d2800; color: var(--warn); }
+  .alert-success { background: #0a1f14; border: 1px solid #166534; color: #4ade80; }
+  .alert-error { background: #150a0a; border: 1px solid #7f1d1d; color: #f87171; }
+  .alert a { color: var(--blue); text-decoration: none; margin-left: 0.6rem; font-size: 0.78rem; }
+
+  .gap { margin-top: 1rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .spin { display: inline-block; animation: spin 0.9s linear infinite; }
+  .fade-up { animation: fadeUp 0.35s ease; }
+
+  #setupScreen { display: flex; }
+  #appScreen { display: none; width: 100%; max-width: 560px; }
+</style>
+</head>
+<body>
+
+<!-- ── SETUP SCREEN ── -->
+<div id="setupScreen" class="setup-screen">
+  <div class="setup-card fade-up">
+    <div class="setup-icon">🧾</div>
+    <h1>Snap & Log</h1>
+    <p class="sub">Scan receipts with AI and send them straight to your Google Sheet. Enter your Anthropic API key and your Google OAuth Client ID to get started.</p>
+
+    <div class="step-box">
+      <strong>Step 1 — Anthropic API Key</strong><br/>
+      Go to <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> → API Keys → Create Key<br/>
+      Starts with <span class="mono">sk-ant-...</span>
+    </div>
+
+    <div class="step-box">
+      <strong>Step 2 — Google OAuth Client ID</strong><br/>
+      1. <a href="https://console.cloud.google.com" target="_blank">console.cloud.google.com</a> → your project<br/>
+      2. APIs &amp; Services → Enable <strong>Google Sheets API</strong><br/>
+      3. OAuth consent screen → External → fill name &amp; email → Save<br/>
+      4. Credentials → Create Credentials → <strong>OAuth 2.0 Client ID</strong><br/>
+      5. Type: <strong>Web application</strong><br/>
+      6. Authorised JS origins: <span class="mono">https://jeri05garcia.github.io</span><br/>
+      7. Copy the Client ID ending in <span class="mono">.apps.googleusercontent.com</span>
+    </div>
+
+    <div class="input-group">
+      <label class="input-label">ANTHROPIC API KEY</label>
+      <input class="text-input" type="password" id="setupAnthropic" placeholder="sk-ant-..." oninput="checkSetup()"/>
+    </div>
+    <div class="input-group">
+      <label class="input-label">GOOGLE OAUTH CLIENT ID</label>
+      <input class="text-input" type="text" id="setupClientId" placeholder="123456789-abc....apps.googleusercontent.com" oninput="checkSetup()"/>
+    </div>
+
+    <button class="btn-primary" id="setupBtn" disabled onclick="saveSetup()">Save & Sign in with Google →</button>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="appScreen">
+  <div class="header fade-up">
+    <div>
+      <div class="eyebrow">RECEIPT → SHEETS</div>
+      <h1>Snap & Log</h1>
+      <div class="sub">
+        Sheet: <a href="https://docs.google.com/spreadsheets/d/1T2loMOpgje67MYLUSlxd1lFd15noWjzlqzq-zu76Xck" target="_blank">your linked spreadsheet ↗</a>
+      </div>
+    </div>
+    <div class="user-pill" id="userPill" onclick="signOut()">
+      <img id="userAvatar" src="" alt=""/>
+      <span id="userName">Sign out</span>
+    </div>
+  </div>
+
+  <!-- Drop Zone -->
+  <div id="dropZone" class="drop-zone"
+    ondragover="event.preventDefault(); this.classList.add('dragging')"
+    ondragleave="this.classList.remove('dragging')"
+    ondrop="handleDrop(event)"
+    onclick="document.getElementById('fileInput').click()">
+    <div class="dz-icon">🧾</div>
+    <h3>Drop receipt photo here</h3>
+    <p>or click to browse · JPG, PNG, HEIC, WEBP</p>
+    <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFileInput(event)"/>
+  </div>
+
+  <!-- Preview -->
+  <div id="previewCard" class="preview-card gap fade-up" style="display:none">
+    <div class="preview-img-wrap">
+      <img id="previewImg" src="" alt="Receipt"/>
+      <button class="remove-btn" onclick="resetAll()">×</button>
+    </div>
+    <div class="preview-footer">
+      <button class="btn-gold" id="scanBtn" onclick="scanReceipt()">✦ Scan with AI</button>
+    </div>
+  </div>
+
+  <!-- Missing warning -->
+  <div id="missingAlert" class="alert alert-warn gap" style="display:none"></div>
+
+  <!-- Fields -->
+  <div id="fieldsCard" class="fields-card gap fade-up" style="display:none">
+    <div class="fields-label">EXTRACTED — EDIT IF NEEDED</div>
+    <div class="fields-grid" id="fieldsGrid"></div>
+    <div class="fields-actions">
+      <button class="btn-green" id="sendBtn" onclick="sendToSheets()">📊 Add to Sheet</button>
+      <button class="btn-ghost" onclick="resetAll()">New</button>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div id="statusAlert" style="display:none"></div>
+</div>
+
+<script>
+  const SPREADSHEET_ID = "1T2loMOpgje67MYLUSlxd1lFd15noWjzlqzq-zu76Xck";
+  const SHEET_NAME = "Sheet1";
+  const COLUMNS = ["Date", "Merchant", "Items", "Total", "Payment", "Category"];
+
+  let imageBase64 = null, imageMediaType = null;
+  let extracted = {}, missingFields = [];
+  let accessToken = null;
+
+  // ── Setup ──
+  function checkSetup() {
+    const a = document.getElementById('setupAnthropic').value.trim();
+    const c = document.getElementById('setupClientId').value.trim();
+    document.getElementById('setupBtn').disabled = !(a && c);
+  }
+
+  function saveSetup() {
+    const a = document.getElementById('setupAnthropic').value.trim();
+    const c = document.getElementById('setupClientId').value.trim();
+    if (!a || !c) return;
+    localStorage.setItem('anthropic_key', a);
+    localStorage.setItem('oauth_client_id', c);
+    initGoogleAuth(c);
+  }
+
+  function initGoogleAuth(clientId) {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/userinfo.profile',
+      callback: (resp) => {
+        if (resp.error) { alert('Sign-in failed: ' + resp.error); return; }
+        accessToken = resp.access_token;
+        fetchUserInfo();
+      }
+    });
+    client.requestAccessToken();
+  }
+
+  async function fetchUserInfo() {
+    try {
+      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: 'Bearer ' + accessToken }
+      });
+      const user = await res.json();
+      document.getElementById('userAvatar').src = user.picture || '';
+      document.getElementById('userName').textContent = user.given_name || 'Signed in';
+      showApp();
+    } catch { showApp(); }
+  }
+
+  function showApp() {
+    document.getElementById('setupScreen').style.display = 'none';
+    document.getElementById('appScreen').style.display = 'block';
+  }
+
+  function signOut() {
+    if (!confirm('Sign out?')) return;
+    accessToken = null;
+    localStorage.removeItem('anthropic_key');
+    localStorage.removeItem('oauth_client_id');
+    document.getElementById('setupScreen').style.display = 'flex';
+    document.getElementById('appScreen').style.display = 'none';
+    resetAll();
+  }
+
+  // On load — if keys saved, init auth silently prompt
+  window.addEventListener('load', () => {
+    const a = localStorage.getItem('anthropic_key');
+    const c = localStorage.getItem('oauth_client_id');
+    if (a && c) {
+      document.getElementById('setupAnthropic').value = a;
+      document.getElementById('setupClientId').value = c;
+      // Show setup screen briefly so user can re-auth
+      document.getElementById('setupBtn').disabled = false;
+      document.getElementById('setupBtn').textContent = 'Sign in with Google →';
+    }
+  });
+
+  // ── File Handling ──
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('dropZone').classList.remove('dragging');
+    if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  }
+  function handleFileInput(e) { if (e.target.files[0]) loadFile(e.target.files[0]); }
+  function loadFile(file) {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      imageBase64 = dataUrl.split(',')[1];
+      imageMediaType = file.type;
+      document.getElementById('previewImg').src = dataUrl;
+      document.getElementById('dropZone').style.display = 'none';
+      document.getElementById('previewCard').style.display = 'block';
+      document.getElementById('fieldsCard').style.display = 'none';
+      document.getElementById('missingAlert').style.display = 'none';
+      document.getElementById('statusAlert').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Scan ──
+  async function scanReceipt() {
+    const key = localStorage.getItem('anthropic_key');
+    if (!key) { alert('Missing Anthropic key — please set up again.'); return; }
+    const btn = document.getElementById('scanBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin">◉</span> Reading receipt...';
+    document.getElementById('missingAlert').style.display = 'none';
+    document.getElementById('statusAlert').style.display = 'none';
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-ipc': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: imageMediaType, data: imageBase64 } },
+              { type: 'text', text: `Extract receipt data. Respond ONLY with raw JSON (no markdown, no backticks):
+{"date":"YYYY-MM-DD","merchant":"store name","items":"comma-separated items","total":"numeric only e.g. 6.39","payment":"payment method e.g. Debit, Credit, Cash","category":"Food, Groceries, Transport, Shopping, Health, Entertainment, Utilities, or Other"}
+Use empty string for any field not visible.` }
+            ]
+          }]
+        })
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message);
+      const text = data.content?.find(b => b.type === 'text')?.text || '{}';
+      extracted = JSON.parse(text.replace(/```json|```/g, '').trim());
+      missingFields = COLUMNS.filter(c => !extracted[c.toLowerCase()]?.trim());
+      renderFields();
+      if (missingFields.length > 0) {
+        const el = document.getElementById('missingAlert');
+        el.innerHTML = `⚠ Could not find: <strong>${missingFields.join(', ')}</strong> — left blank, fill in below.`;
+        el.style.display = 'block';
+      }
+      document.getElementById('fieldsCard').style.display = 'block';
+    } catch(err) {
+      showStatus('error', 'Scan failed: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '✦ Scan with AI';
+    }
+  }
+
+  function renderFields() {
+    const grid = document.getElementById('fieldsGrid');
+    grid.innerHTML = '';
+    COLUMNS.forEach(col => {
+      const key = col.toLowerCase();
+      const isMissing = missingFields.includes(col);
+      const div = document.createElement('div');
+      div.innerHTML = `
+        <div class="field-label">${col.toUpperCase()}${isMissing ? ' <span style="color:var(--warn)">●</span>' : ''}</div>
+        <input class="field-input${isMissing ? ' missing' : ''}" id="field_${key}"
+          value="${(extracted[key] || '').replace(/"/g, '&quot;')}"
+          placeholder="${isMissing ? 'not found' : ''}"
+          oninput="updateField('${key}', this.value)"/>
+      `;
+      grid.appendChild(div);
+    });
+  }
+
+  function updateField(key, val) {
+    extracted[key] = val;
+    if (val.trim()) {
+      missingFields = missingFields.filter(c => c.toLowerCase() !== key);
+      const input = document.getElementById('field_' + key);
+      if (input) input.classList.remove('missing');
+      if (missingFields.length === 0) document.getElementById('missingAlert').style.display = 'none';
+    }
+  }
+
+  // ── Send to Sheets ──
+  async function sendToSheets() {
+    if (!accessToken) { showStatus('error', 'Not signed in to Google — please refresh and sign in again.'); return; }
+    const btn = document.getElementById('sendBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin">◉</span> Sending...';
+
+    try {
+      // Check headers
+      const checkRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(SHEET_NAME)}!A1:F1`,
+        { headers: { Authorization: 'Bearer ' + accessToken } }
+      );
+      const checkData = await checkRes.json();
+      if (checkData.error) throw new Error(checkData.error.message);
+      const hasHeaders = checkData.values?.[0]?.length > 0;
+
+      const rows = [];
+      if (!hasHeaders) rows.push(COLUMNS);
+      rows.push(COLUMNS.map(c => extracted[c.toLowerCase()] ?? ''));
+
+      const appendRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(SHEET_NAME)}!A1:append?valueInputOption=USER_ENTERED`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+          body: JSON.stringify({ values: rows })
+        }
+      );
+      const appendData = await appendRes.json();
+      if (appendData.error) throw new Error(appendData.error.message);
+      showStatus('success', '✓ Row added to your Google Sheet! <a href="https://docs.google.com/spreadsheets/d/' + SPREADSHEET_ID + '" target="_blank">Open sheet ↗</a>');
+    } catch(err) {
+      showStatus('error', 'Sheets error: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '📊 Add to Sheet';
+    }
+  }
+
+  function showStatus(type, msg) {
+    const el = document.getElementById('statusAlert');
+    el.className = `alert alert-${type} gap fade-up`;
+    el.innerHTML = msg;
+    el.style.display = 'block';
+  }
+
+  function resetAll() {
+    imageBase64 = null; imageMediaType = null; extracted = {}; missingFields = [];
+    document.getElementById('dropZone').style.display = 'block';
+    document.getElementById('previewCard').style.display = 'none';
+    document.getElementById('fieldsCard').style.display = 'none';
+    document.getElementById('missingAlert').style.display = 'none';
+    document.getElementById('statusAlert').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+  }
+</script>
+</body>
+</html>
